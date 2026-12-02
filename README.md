@@ -25,11 +25,9 @@ cd kraken && chmod +x kraken.sh
 sudo ./kraken.sh          # sudo lets nmap run SYN scans natively
 ```
 
-Runs natively on Debian/Kali. On any other distro it runs inside a shared
-Debian box (podman/docker), reused across toolkits; there nmap falls back to an
-unprivileged connect scan automatically, so a scan never dies on a missing raw
-socket. See [docs/DISTRO_COMPAT.md](docs/DISTRO_COMPAT.md). `--help` and
-`--version` are also available.
+Runs natively on Debian/Kali. Without a raw socket (unprivileged user), nmap
+falls back to a connect scan automatically. On another distro, run it through
+[RedZone](#redzone). `--help` and `--version` are also available.
 
 ## Modules
 
@@ -102,3 +100,19 @@ not responsible for misuse.
 
 - Wiki: <https://github.com/WhiteMuush/Kraken/wiki>
 - Linktree: <https://linktr.ee/melvinpetit>
+
+## RedZone
+
+[RedZone](https://github.com/WhiteMuush/RedZone) runs the WhiteMuush toolkits in a fresh, hardened Debian box, on any Linux distro. It is optional and installed separately: Kraken never installs it and never asks for it.
+
+- **Without RedZone**, `./kraken.sh` runs directly on your machine, as described above.
+- **With RedZone**, Kraken runs isolated in a disposable container: non-root user, read-only system, no extra rights unless [`box.conf`](box.conf) declares them. Outputs stay on your machine in `~/.local/share/redzone/kraken/`.
+
+[`box.conf`](box.conf) declares what the box needs (packages, tools, rights). Once [RedZone is installed](https://github.com/WhiteMuush/RedZone#quick-start-local-build):
+
+```bash
+cd /path/to/Kraken && redzone run .   # the first run registers the toolkit
+redzone kraken                          # afterwards, from any folder
+```
+
+The box ships nmap, dig, whois and GNU parallel. subfinder is not packaged in Debian: Kraken can `go install` it at run time, but it lands in the throwaway home and is gone at the next run. Sessions go to `~/.local/share/redzone/kraken/kraken_output/`.
