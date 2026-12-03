@@ -1,10 +1,5 @@
-# Kraken shellcheck configuration.
-# Keep this in sync with SHELLCHECK_OPTS in .github/workflows/ci.yml so
-# local linting matches CI.
+# Kraken shellcheck configuration, in step with SHELLCHECK_OPTS in
+# .github/workflows/ci.yml.
 
-# SC1091: sourcing dynamic paths (lib/*.sh discovered at runtime).
+# SC1091: libraries are sourced through ${KRAKEN_ROOT}/lib/...
 disable=SC1091
-
-# SC2034: color variables are exported for other modules and may not all
-# be used inside a given file.
-disable=SC2034

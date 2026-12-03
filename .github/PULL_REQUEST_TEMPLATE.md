@@ -17,13 +17,11 @@ Read CONTRIBUTING.md and docs/ADDING_A_MODULE.md before opening a PR.
 
 ## Checklist
 
-- [ ] `bash -n` passes on every changed `*.sh` file
-- [ ] `shellcheck` passes (or only emits the warnings allowed by `.github/workflows/ci.yml`)
-- [ ] Functions and globals follow the `kraken_<module>_` / `KRAKEN_*` naming convention
-- [ ] No `set -e` in interactive code paths (use `set -uo pipefail`)
-- [ ] Output goes through `log_step / log_info / log_warn / log_error / log_success`
-- [ ] User input goes through `prompt_value` / `prompt_yesno`
-- [ ] New external tools are guarded with `ensure_command` / `ensure_repo`
+- [ ] `bats tests/` passes
+- [ ] `shellcheck -x` passes (only SC1091 excluded)
+- [ ] Module entries are `cmd_<module>`, helpers `<module>_<action>`
+- [ ] Logs go through `log_*`, input through `require` / `ask`
+- [ ] New external tools are in `box.conf` and checked with `need`
 - [ ] README / docs updated if user-facing behavior changed
 
 ## Test plan
