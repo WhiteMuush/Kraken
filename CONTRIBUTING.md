@@ -22,22 +22,18 @@ sudo apt install shellcheck
 ## Repository layout
 
 ```
-kraken.sh                # thin entry point
+kraken.sh                # entry point: menu, or one module command
+install.sh               # native install from box.conf
 lib/
-  core.sh                # version, globals, TTY-aware color palette
-  logger.sh              # log_step / log_info / log_warn / log_error / log_success
-  installer.sh           # ensure_command, ensure_repo, prompt_value, prompt_yesno
-  ui.sh                  # banner, info panel, main menu, config view
-  session.sh             # session bootstrap, connectivity test
-  modules/
-    recon.sh             # reconnaissance tentacle
-    scan.sh              # port scanning tentacle
-    web.sh               # web enumeration tentacle
-    vuln.sh              # vulnerability assessment tentacle
-    report.sh            # report aggregation tentacle
+  base.sh                # colors, logging, validation, nmap fallback
+  session.sh             # session folders
+  menu.sh                # banner, menu, configuration panel
+  cmd/                   # common + one file per module
+tests/                   # bats, one file per lib file
 docs/
   ARCHITECTURE.md
   ADDING_A_MODULE.md
+  CHANGELOG.md
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the boot sequence
@@ -47,15 +43,14 @@ and how modules cooperate. To add a new tool or module, follow
 ## Coding conventions
 
 - Shebang: `#!/usr/bin/env bash`
-- Strict mode: **`set -uo pipefail`** at the entry point. Library files
-  do not set strict mode themselves. **Do not** add `set -e` to the
-  interactive code path - a single non-zero exit code from a wrapped
-  tool would tear down the menu loop.
+- **`set -euo pipefail`** in the entry point. A command that may fail is
+  checked explicitly (`tool || rc=$?`, `grep ... || true`). The menu runs each
+  module in a subshell, so a failure returns to the menu.
 - Always double-quote variable expansions: `"${target}"`, never `$target`.
 - Indent with 4 spaces, LF line endings, UTF-8 (enforced by
   `.editorconfig`).
-- Function names: `snake_case`, prefixed by the module
-  (`kraken_recon_run`, `_kraken_recon_dns_records` for helpers).
+- Function names: `snake_case`; a module's entry is `cmd_<module>`, its
+  helpers `<module>_<action>` (`recon_dns`).
 - Global variables: `KRAKEN_*` prefix (`KRAKEN_OUTPUT_DIR`,
   `KRAKEN_SESSION_NAME`).
 - Library files guard against double-sourcing:
@@ -67,18 +62,17 @@ and how modules cooperate. To add a new tool or module, follow
   KRAKEN_MODULE_FOO_LOADED=1
   ```
 
-- Log via `log_step / log_info / log_warn / log_error / log_success` -
-  never `echo -e "${RED}..."` in module code.
-- Prompt via `prompt_value` / `prompt_yesno` - never raw `read -rp`.
-- External binaries: guard with `ensure_command` (returns non-zero if
-  missing). Git-cloned tools: guard with `ensure_repo`.
+- Log via `log_step / log_info / log_warn / log_error / log_success`
+  (stderr and the session log), never `echo -e "${RED}..."`.
+- Ask via `require` (validated) or `ask`.
+- External tools: list them in `box.conf`, check them with `need`. No install
+  at run time.
 
 ## ShellCheck
 
-CI runs `shellcheck` with `--severity=warning` and excludes only:
-
-- `SC1091` - sourcing dynamic paths via `${KRAKEN_ROOT}/lib/...`
-- `SC2034` - color variables exported for cross-module use
+CI runs `shellcheck -x` with `--severity=warning` and excludes only
+`SC1091` (sourcing through `${KRAKEN_ROOT}/lib/...`). A variable read by
+another file gets `# shellcheck disable=SC2034` with the reason.
 
 **Do not** silence other warnings. In particular, the common ones to
 avoid are:
@@ -94,14 +88,12 @@ avoid are:
 
 Before opening a PR:
 
-1. `bash -n` passes on every changed `*.sh` file.
-2. `shellcheck` passes locally (or only flags allowed exclusions).
-3. New external tools are guarded by `ensure_command` / `ensure_repo`.
-4. New globals follow the `KRAKEN_*` naming convention.
-5. New functions follow `kraken_<module>_<action>` for public entries
-   and `_kraken_<module>_<helper>` for private helpers.
-6. README / docs updated if user-visible behavior changed.
-7. The PR description references the related issue (if any) and
+1. `bats tests/` passes (or `podman run --rm -v "$PWD:/code:Z" -w /code bats/bats:1.14.0 tests/`).
+2. `shellcheck -x --severity=warning -e SC1091 kraken.sh install.sh lib/*.sh lib/cmd/*.sh` passes.
+3. New external tools are in `box.conf` and checked with `need`.
+4. New functions follow `cmd_<module>` and `<module>_<action>`.
+5. README / docs updated if user-visible behavior changed.
+6. The PR description references the related issue (if any) and
    includes a short test plan.
 
 ## Commit messages
@@ -113,8 +105,8 @@ Examples:
 
 ```
 feat: add naabu integration to scan module
-fix: prevent set -e from killing the menu loop
-docs: clarify ensure_repo usage in ADDING_A_MODULE.md
+fix: report a failed whois as a failure
+docs: clarify the session layout in ARCHITECTURE.md
 ```
 
 ## License

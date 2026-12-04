@@ -7,9 +7,9 @@
 [![Wiki](https://img.shields.io/badge/docs-wiki-blue.svg)](https://github.com/WhiteMuush/Kraken/wiki)
 
 **Kraken** chains reconnaissance, port scanning, web enumeration, vulnerability
-checks and reporting into one interactive Bash menu. Pure Bash, no Python
-runtime, structured per-session output, and every module degrades gracefully
-when a tool is missing so you install only what you need.
+checks and reporting, from an interactive menu or one command per module.
+Every value is validated, every run lands in a named session folder, and a
+failed tool is reported as a failure.
 
 > 📖 Full docs (install, usage, per-module guides, configuration, output layout,
 > extending) live in the **[Kraken Wiki](https://github.com/WhiteMuush/Kraken/wiki)**.
@@ -21,59 +21,53 @@ when a tool is missing so you install only what you need.
 
 ```bash
 git clone https://github.com/WhiteMuush/kraken.git
-cd kraken && chmod +x kraken.sh
-sudo ./kraken.sh          # sudo lets nmap run SYN scans natively
+cd kraken
+sudo ./install.sh                      # Debian, Ubuntu, Kali: the tools in box.conf
+./kraken.sh                            # the menu
+./kraken.sh recon --target example.com --session acme
+./kraken.sh scan --target 10.0.0.5 --session acme
+./kraken.sh report --session acme
 ```
 
-Runs natively on Debian/Kali. Without a raw socket (unprivileged user), nmap
-falls back to a connect scan automatically. On another distro, run it through
-[RedZone](#redzone). `--help` and `--version` are also available.
+`./install.sh --dry-run` shows what will be installed. On another
+distribution it stops and lists the packages, or run Kraken through
+[RedZone](#redzone). Without a raw socket, nmap falls back to a TCP connect scan.
 
 ## Modules
 
-| Key | Module | What it does |
-|-----|--------|--------------|
-| 1 | Reconnaissance | DNS records, subdomain enumeration, WHOIS, reverse DNS |
-| 2 | Port scanning | nmap quick scan + service detection, `/dev/tcp` fallback when nmap is absent |
-| 3 | Web enumeration | HTTP headers, common directories, technology detection, robots.txt |
-| 4 | Vulnerability | SSL/TLS, allowed methods, missing security headers |
-| 5 | Report | Aggregate the current session into a single text report |
+| Command | Menu | What it does |
+|---------|------|--------------|
+| `recon --target` | 1 | ping, DNS records (dig), subdomains (subfinder), WHOIS, reverse DNS |
+| `scan --target` | 2 | nmap: top 100 ports, then service detection |
+| `web --url` | 3 | HTTP headers, common paths, technology hints, robots.txt |
+| `vuln --target [--port]` | 4 | TLS certificate, allowed methods, missing security headers |
+| `report` | 5 | text and Markdown report of the session |
+| `sessions` | | list the sessions |
 
-Each run writes one folder per session, one subfolder per module/target, and a
-final aggregated report.
+Every module takes `--session <name>` (default `$KRAKEN_SESSION`, else
+`session_<date>`). Sessions live in `$KRAKEN_BASE_DIR`, else
+`$REDZONE_DATA/kraken_output`, else `./kraken_output`.
 
 ## Project layout
 
 ```
-kraken.sh          entry point (~100 lines)
+kraken.sh          entry point: menu, or one module command
+install.sh         native install from box.conf
+box.conf           the tools: Debian packages and pinned subfinder
 lib/
-  core.sh          version, globals, TTY-aware colors
-  logger.sh        log_step / log_info / log_warn / log_error / log_success
-  installer.sh     ensure_command, ensure_repo, prompts, raw-socket helpers
-  ui.sh            banner, info panel, main menu, config view
-  session.sh       session bootstrap, connectivity test
-  modules/         recon, scan, web, vuln, report
-docs/              ARCHITECTURE.md, ADDING_A_MODULE.md
+  base.sh          colors, logging (+ session log), validation, nmap fallback
+  session.sh       session folders
+  menu.sh          banner, menu, configuration panel
+  cmd/             common, recon, scan, web, vuln, report
+tests/             bats, one file per lib file
+docs/              ARCHITECTURE.md, ADDING_A_MODULE.md, CHANGELOG.md
 ```
 
 ## Requirements
 
-Bash >= 4.0, plus only the tools you plan to use, Kraken degrades gracefully
-when one is missing. Common external tools:
-[Nmap](https://github.com/nmap/nmap),
-[Masscan](https://github.com/robertdavidgraham/masscan),
-[Amass](https://github.com/owasp-amass/amass),
-[Subfinder](https://github.com/projectdiscovery/subfinder),
-[dnsenum](https://github.com/fwaeytens/dnsenum),
-[theHarvester](https://github.com/laramies/theHarvester),
-[ffuf](https://github.com/ffuf/ffuf),
-[Gobuster](https://github.com/OJ/gobuster),
-[Wapiti](https://github.com/wapiti-scanner/wapiti),
-[Nikto](https://github.com/sullo/nikto),
-[Nuclei](https://github.com/projectdiscovery/nuclei),
-[SSLyze](https://github.com/nabla-c0d3/sslyze),
-[WPScan](https://github.com/wpscanteam/wpscan).
-Full list in [requirements.txt](requirements.txt).
+Bash >= 4.4 and the tools in [box.conf](box.conf): nmap, dig, whois, ping,
+openssl, curl, and [subfinder](https://github.com/projectdiscovery/subfinder)
+2.17.0 (pinned by SHA-256). `install.sh` installs them all.
 
 ![Kraken demo](https://github.com/user-attachments/assets/3ce767ad-ea92-46a0-aee5-997fddabf5f1)
 
@@ -115,4 +109,4 @@ cd /path/to/Kraken && redzone run .   # the first run registers the toolkit
 redzone kraken                          # afterwards, from any folder
 ```
 
-The box ships nmap, dig, whois and GNU parallel. subfinder is not packaged in Debian: Kraken can `go install` it at run time, but it lands in the throwaway home and is gone at the next run. Sessions go to `~/.local/share/redzone/kraken/kraken_output/`.
+The box installs the same tools as `install.sh`, subfinder included (pinned by RedZone). Sessions go to `~/.local/share/redzone/kraken/kraken_output/`.

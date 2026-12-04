@@ -1,5 +1,8 @@
 name: CI
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]
@@ -15,10 +18,8 @@ jobs:
       - name: Run shellcheck
         uses: ludeeus/action-shellcheck@master
         env:
-          # SC1091: sourcing dynamic paths (lib/*.sh discovered at runtime).
-          # SC2034: color variables are exported for other modules and may
-          # not all be used inside a given file.
-          SHELLCHECK_OPTS: -e SC1091 -e SC2034
+          # SC1091: libraries are sourced through ${KRAKEN_ROOT}/lib/...
+          SHELLCHECK_OPTS: -x -e SC1091
         with:
           severity: warning
 
@@ -47,40 +48,23 @@ jobs:
       - name: Source chain and check exposed functions
         run: |
           set -euo pipefail
-          bash -c '
-            set -uo pipefail
-            source lib/core.sh
-            source lib/logger.sh
-            source lib/installer.sh
-            source lib/ui.sh
-            source lib/session.sh
-            for m in lib/modules/*.sh; do source "$m"; done
-
-            expected=(
-              log_step log_info log_success log_warn log_error
-              command_exists ensure_command ensure_repo
-              prompt_value prompt_yesno press_enter_to_continue
-              kraken_term_width kraken_clear_screen kraken_print_separator
-              kraken_valid_target
-              kraken_display_banner kraken_display_menu kraken_display_config
-              kraken_initialize_session test_connectivity
-              kraken_recon_run kraken_scan_run kraken_web_run
-              kraken_vuln_run kraken_report_run
-            )
-            missing=()
-            for f in "${expected[@]}"; do
-              declare -F "$f" >/dev/null || missing+=("$f")
-            done
-            if (( ${#missing[@]} > 0 )); then
-              printf "missing function: %s\n" "${missing[@]}" >&2
-              exit 1
-            fi
-            echo "smoke ok (${#expected[@]} functions)"
-          '
+          source lib/base.sh
+          source lib/session.sh
+          for f in lib/cmd/*.sh; do source "$f"; done
+          source lib/menu.sh
+          missing=0
+          for entry in "${KR_MODULES[@]}"; do
+            declare -F "cmd_${entry%%|*}" >/dev/null || { echo "missing: cmd_${entry%%|*}"; missing=1; }
+          done
+          for f in safe_nmap need parse_opts require open_session session_use session_list menu_loop; do
+            declare -F "$f" >/dev/null || { echo "missing: $f"; missing=1; }
+          done
+          exit "$missing"
       - name: Help and version flags
         run: |
-          bash kraken.sh --help >/dev/null
-          bash kraken.sh --version
+          ./kraken.sh --help >/dev/null
+          ./kraken.sh --version
+          ./install.sh --dry-run
 
   bats:
     name: bats unit tests
